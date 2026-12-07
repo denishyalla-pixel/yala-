@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Seller login</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <main>
+    <form class="panel login-box" id="login">
+      <h1>Seller login</h1>
+      <label for="email">Email</label>
+      <input id="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" required>
+      <div id="err" class="banner err hidden" role="alert"></div>
+      <br>
+      <button class="btn block" type="submit">Log in</button>
+      <p class="small muted">Forgot your password? On the computer running the shop, run
+        <code>npm run create-admin</code> with the same email to set a new one.</p>
+      <p class="small"><a href="/">← Back to the shop</a></p>
+    </form>
+  </main>
+  <script src="/js/common.js"></script>
+  <script src="/admin/login.js"></script>
+</body>
+</html>

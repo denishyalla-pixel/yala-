@@ -1,0 +1,32 @@
+# Render "Blueprint": tells Render how to run the shop.
+# On render.com choose New -> Blueprint and pick this repository.
+services:
+  - type: web
+    name: my-shop
+    runtime: node
+    plan: starter          # needed for the disk below; the free plan loses data on restart
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/shop
+    disk:
+      name: shop-data
+      mountPath: /var/data  # database + photos live here and survive restarts
+      sizeGB: 1
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATA_DIR
+        value: /var/data
+      # Render asks you for these when you create the Blueprint:
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: STRIPE_WEBHOOK_SECRET
+        sync: false

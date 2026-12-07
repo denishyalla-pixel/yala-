@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cart</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main>
+    <h1>Your cart</h1>
+    <div id="notice"></div>
+
+    <div id="empty" class="panel empty hidden">
+      Your cart is empty.<br><br><a class="btn" href="/">Start shopping</a>
+    </div>
+
+    <div id="checkout" class="checkout hidden">
+      <!-- Left: items + delivery details -->
+      <div>
+        <section class="panel">
+          <h2>Items</h2>
+          <div id="lines"></div>
+        </section>
+
+        <form class="panel" id="order-form" novalidate>
+          <h2>Delivery details</h2>
+          <div class="row">
+            <div><label for="name">Full name *</label><input id="name" name="name" autocomplete="name" required maxlength="100"></div>
+            <div><label for="phone">Phone number *</label><input id="phone" name="phone" type="tel" autocomplete="tel" required maxlength="30"></div>
+          </div>
+          <label for="email">Email <span class="hint">(to get your receipt and delivery updates)</span></label>
+          <input id="email" name="email" type="email" autocomplete="email" maxlength="200">
+          <label for="address">Delivery address *</label>
+          <textarea id="address" name="address" rows="2" autocomplete="street-address" required maxlength="300"
+                    placeholder="House / building, street, area, landmark"></textarea>
+          <div class="row">
+            <div><label for="city">Town / city</label><input id="city" name="city" autocomplete="address-level2" maxlength="100"></div>
+            <div><label for="notes">Note for the seller</label><input id="notes" name="notes" maxlength="500" placeholder="Optional"></div>
+          </div>
+
+          <h2>Payment</h2>
+          <div id="pay-options"></div>
+
+          <label class="inline"><input type="checkbox" id="agree" required>
+            <span>I agree to the <a href="/policies#terms" target="_blank">terms</a> and <a href="/policies#returns" target="_blank">returns policy</a>.</span>
+          </label>
+        </form>
+      </div>
+
+      <!-- Right: order summary -->
+      <aside class="panel">
+        <h2>Summary</h2>
+        <table class="totals">
+          <tr><td>Items</td><td id="t-sub"></td></tr>
+          <tr><td>Delivery</td><td id="t-del"></td></tr>
+          <tr class="grand"><td>Total</td><td id="t-total"></td></tr>
+        </table>
+        <p class="small muted" id="free-note"></p>
+        <div id="form-error" class="banner err hidden" role="alert"></div>
+        <button class="btn success big block" id="place" form="order-form" type="submit">Place order</button>
+        <p class="small muted" id="secure-note"></p>
+      </aside>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/common.js"></script>
+  <script src="/js/cart.js"></script>
+</body>
+</html>

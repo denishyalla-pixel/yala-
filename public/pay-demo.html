@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>Demo payment</title>
+  <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+  <header id="site-header"></header>
+
+  <main class="narrow">
+    <div class="panel">
+      <h1>🧪 Demo payment</h1>
+      <div class="banner warn">
+        This shop is in <b>demo mode</b>. No money is taken and no card details are asked for.
+        When the seller adds their Stripe keys, buyers will see Stripe's secure card page here instead.
+      </div>
+      <p id="summary" class="muted">Loading…</p>
+      <div class="actions-bar">
+        <button class="btn success big" id="ok" disabled>Simulate successful payment</button>
+        <a class="btn secondary" id="back">Back without paying</a>
+      </div>
+    </div>
+  </main>
+
+  <footer id="site-footer"></footer>
+  <script src="/js/common.js"></script>
+  <script src="/js/pay-demo.js"></script>
+</body>
+</html>
