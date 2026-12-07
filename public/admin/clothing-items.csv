@@ -1,0 +1,29 @@
+name,price,stock,category,sizes,description,image_url,show
+Classic White Sneakers,45,0,Shoes,"38, 39, 40, 41, 42, 43, 44, 45","Clean white low-top sneakers that go with everything. Cushioned insole, rubber sole.",,no
+Running Shoes,55,0,Shoes,"38, 39, 40, 41, 42, 43, 44, 45","Lightweight breathable running shoes with a soft, bouncy sole. Great for the gym and everyday wear.",,no
+Leather Loafers,60,0,Shoes,"39, 40, 41, 42, 43, 44, 45","Smart slip-on leather loafers. Perfect for the office, church and events.",,no
+Chelsea Boots,70,0,Shoes,"39, 40, 41, 42, 43, 44, 45","Ankle boots with elastic sides and a pull tab. Easy on and off, stylish all year.",,no
+Leather Sandals,25,0,Shoes,"38, 39, 40, 41, 42, 43, 44","Comfortable open sandals with adjustable straps.",,no
+Women's Block Heels,40,0,Shoes,"36, 37, 38, 39, 40, 41","Elegant block heels that are easy to walk in. Ideal for work and occasions.",,no
+Denim Jacket,45,0,Jackets,"S, M, L, XL, XXL","Classic blue denim jacket with button front and chest pockets. A wardrobe favourite.",,no
+Leather Jacket,90,0,Jackets,"S, M, L, XL, XXL","Biker-style jacket with zip front and zipped pockets. Lined for comfort.",,no
+Bomber Jacket,50,0,Jackets,"S, M, L, XL, XXL","Lightweight bomber with ribbed collar, cuffs and hem.",,no
+Puffer Jacket,65,0,Jackets,"S, M, L, XL, XXL","Warm padded jacket for cold days. Water-resistant outer shell.",,no
+Windbreaker,35,0,Jackets,"S, M, L, XL, XXL","Light rain and wind jacket with hood. Packs away small.",,no
+Plain Cotton T-Shirt,12,0,T-Shirts,"S, M, L, XL, XXL","Soft 100% cotton crew-neck t-shirt. Available in several colours.",,no
+Graphic T-Shirt,18,0,T-Shirts,"S, M, L, XL, XXL","Cotton t-shirt with a bold printed design.",,no
+Polo Shirt,22,0,Shirts,"S, M, L, XL, XXL","Smart-casual polo with a two-button collar. Breathable cotton piqué.",,no
+Long Sleeve Formal Shirt,28,0,Shirts,"S, M, L, XL, XXL","Crisp button-down shirt for work and events. Easy to iron.",,no
+Pullover Hoodie,35,0,Hoodies & Sweaters,"S, M, L, XL, XXL","Cosy fleece-lined hoodie with front pocket and drawstring hood.",,no
+Knit Sweater,38,0,Hoodies & Sweaters,"S, M, L, XL","Warm knitted crew-neck sweater.",,no
+Slim Fit Jeans,40,0,Trousers,"28, 30, 32, 34, 36, 38","Stretch denim jeans with a modern slim fit.",,no
+Chino Trousers,32,0,Trousers,"28, 30, 32, 34, 36, 38","Smart cotton chinos that work for the office or the weekend.",,no
+Cargo Pants,35,0,Trousers,"28, 30, 32, 34, 36, 38","Relaxed-fit trousers with side cargo pockets.",,no
+Tracksuit Set,55,0,Sportswear,"S, M, L, XL, XXL","Matching zip jacket and joggers. Comfortable for sport and relaxing.",,no
+Joggers,25,0,Sportswear,"S, M, L, XL, XXL","Soft joggers with elastic waist, drawstring and cuffed ankles.",,no
+Summer Maxi Dress,40,0,Dresses & Skirts,"XS, S, M, L, XL","Flowing floor-length dress in a light fabric. Perfect for warm days and outings.",,no
+Bodycon Dress,35,0,Dresses & Skirts,"XS, S, M, L, XL","Fitted stretch dress for a sleek look.",,no
+A-Line Skirt,28,0,Dresses & Skirts,"XS, S, M, L, XL","Classic knee-length skirt that flatters every shape.",,no
+Women's Blouse,26,0,Tops,"XS, S, M, L, XL","Light, elegant blouse for work or going out.",,no
+Baseball Cap,12,0,Accessories,,"Adjustable cotton cap with curved brim. One size fits most.",,no
+Leather Belt,18,0,Accessories,"S, M, L, XL","Genuine leather belt with metal buckle.",,no

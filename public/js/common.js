@@ -37,16 +37,22 @@ const Shop = (() => {
   }
 
   // ---------- Cart (kept in this browser) ----------
+  // Each cart line has a key: "12" for item 12, or "12|M" for item 12 in size M.
   const cart = {
     get() {
       try { return JSON.parse(localStorage.getItem('cart') || '{}'); } catch { return {}; }
     },
     save(c) { localStorage.setItem('cart', JSON.stringify(c)); updateCartBadge(); },
-    add(id, qty = 1) { const c = cart.get(); c[id] = Math.min(99, (c[id] || 0) + qty); cart.save(c); },
-    set(id, qty) { const c = cart.get(); if (qty > 0) c[id] = Math.min(99, qty); else delete c[id]; cart.save(c); },
+    key(id, size) { return size ? `${id}|${size}` : String(id); },
+    parse(key) { const [id, ...rest] = String(key).split('|'); return { id: Number(id), size: rest.join('|') }; },
+    add(id, qty = 1, size = '') { const c = cart.get(); const k = cart.key(id, size); c[k] = Math.min(99, (c[k] || 0) + qty); cart.save(c); },
+    set(key, qty) { const c = cart.get(); if (qty > 0) c[key] = Math.min(99, qty); else delete c[key]; cart.save(c); },
+    // How many of an item are in the cart, all sizes together.
+    qtyOf(id) { return Object.entries(cart.get()).reduce((n, [k, q]) => n + (cart.parse(k).id === Number(id) ? q : 0), 0); },
     clear() { cart.save({}); },
     count() { return Object.values(cart.get()).reduce((a, b) => a + b, 0); },
   };
+  const sizesOf = (p) => (p.sizes ? p.sizes.split(',') : []);
 
   // ---------- Orders this browser has placed ----------
   const myOrders = {
@@ -131,5 +137,5 @@ const Shop = (() => {
     return info;
   }
 
-  return { api, esc, money, factor, cart, myOrders, toast, param, date, productImage, init, get info() { return info; } };
+  return { api, esc, money, factor, sizesOf, cart, myOrders, toast, param, date, productImage, init, get info() { return info; } };
 })();

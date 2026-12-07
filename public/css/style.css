@@ -237,3 +237,12 @@ tr.clickable:hover { background: #f6f8fb; }
 .narrow { max-width: 620px; margin: 0 auto; }
 /* Let grid columns shrink on small screens instead of overflowing */
 .checkout > *, .detail-grid > *, .product > *, .row > * { min-width: 0; }
+/* Size picker */
+.sizes { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 4px; border: none; padding: 0; }
+.sizes legend { font-weight: 600; font-size: .92rem; margin-bottom: 6px; padding: 0; }
+.sizes label { margin: 0; font-weight: 600; }
+.sizes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.sizes span { display: inline-block; min-width: 46px; text-align: center; padding: 7px 12px; border: 1px solid #c9cfd8; border-radius: 8px; background: #fff; cursor: pointer; }
+.sizes input:checked + span { border-color: var(--brand); background: var(--brand); color: #fff; }
+.sizes input:focus-visible + span { outline: 3px solid #8fb2f5; outline-offset: 2px; }
+.size-note { font-size: .88rem; color: var(--muted); }

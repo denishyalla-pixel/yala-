@@ -99,7 +99,7 @@ app.get('/api/shop', (req, res) => {
   });
 });
 
-const PRODUCT_FIELDS = 'id, name, description, price_cents, stock, category, image';
+const PRODUCT_FIELDS = 'id, name, description, price_cents, stock, category, image, sizes';
 
 app.get('/api/products', (req, res) => {
   const q = clean(req.query.q, 100);
@@ -287,6 +287,17 @@ function deleteImage(url) {
   fs.rm(path.join(UPLOAD_DIR, path.basename(url)), { force: true }, () => {});
 }
 
+// "s, M ,m, L" -> "S,M,L" (sizes are separated by commas or slashes)
+function cleanSizes(text) {
+  const seen = new Set();
+  for (const part of String(text ?? '').split(/[,/|;]/)) {
+    const size = part.trim().slice(0, 20);
+    if (size && ![...seen].some((s) => s.toLowerCase() === size.toLowerCase())) seen.add(size);
+  }
+  if (seen.size > 40) throw new UserError('Too many sizes (40 at most).');
+  return [...seen].join(',');
+}
+
 function productInput(body) {
   const currency = getSettings().currency;
   const p = {
@@ -295,6 +306,7 @@ function productInput(body) {
     price_cents: toMinor(body.price, currency),
     stock: Number(body.stock),
     category: clean(body.category, 50),
+    sizes: cleanSizes(body.sizes),
     active: body.active === '1' || body.active === 'true' || body.active === true ? 1 : 0,
   };
   if (!p.name) throw new UserError('Please give the item a name.');
@@ -319,10 +331,37 @@ admin.post('/products', upload.single('image'), (req, res) => {
   const p = productInput(req.body);
   const image = req.file ? saveImage(req.file) : '';
   const now = Date.now();
-  const r = db.prepare(`INSERT INTO products (name, description, price_cents, stock, category, image, active, created_at, updated_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-    .run(p.name, p.description, p.price_cents, p.stock, p.category, image, p.active, now, now);
+  const r = insertProduct({ ...p, image });
   res.json(db.prepare('SELECT * FROM products WHERE id = ?').get(Number(r.lastInsertRowid)));
+});
+
+function insertProduct(p) {
+  const now = Date.now();
+  return db.prepare(`INSERT INTO products (name, description, price_cents, stock, category, sizes, image, active, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+    .run(p.name, p.description, p.price_cents, p.stock, p.category, p.sizes, p.image, p.active, now, now);
+}
+
+// Add many items at once from a spreadsheet (the browser turns the CSV file into rows).
+admin.post('/products/import', (req, res) => {
+  const rows = req.body?.rows;
+  if (!Array.isArray(rows) || rows.length === 0) throw new UserError('The file has no items in it.');
+  if (rows.length > 500) throw new UserError('Please import at most 500 items at a time.');
+  const yes = (v) => ['yes', 'y', 'true', '1', 'show'].includes(String(v ?? '').trim().toLowerCase());
+  const prepared = rows.map((row, i) => {
+    try {
+      if (typeof row !== 'object' || row === null) throw new UserError('Invalid row.');
+      const p = productInput({ ...row, stock: String(row.stock ?? '').trim() === '' ? 0 : row.stock, active: yes(row.show) ? '1' : '0' });
+      const image = clean(row.image_url, 500);
+      if (image && !/^https:\/\/\S+$/i.test(image)) throw new UserError('image_url must be a web address starting with https://');
+      return { ...p, image };
+    } catch (err) {
+      if (err instanceof UserError) throw new UserError(`Row ${i + 2} ("${clean(row?.name, 40) || 'no name'}"): ${err.message}`);
+      throw err;
+    }
+  });
+  tx(() => prepared.forEach(insertProduct)); // all items are added, or none if something is wrong
+  res.json({ added: prepared.length, shown: prepared.filter((p) => p.active).length });
 });
 
 admin.put('/products/:id', upload.single('image'), (req, res) => {
@@ -333,8 +372,8 @@ admin.put('/products/:id', upload.single('image'), (req, res) => {
   let image = existing.image;
   if (req.file) { image = saveImage(req.file); deleteImage(existing.image); }
   else if (req.body.removeImage === '1') { image = ''; deleteImage(existing.image); }
-  db.prepare(`UPDATE products SET name = ?, description = ?, price_cents = ?, stock = ?, category = ?, image = ?, active = ?, updated_at = ?
-              WHERE id = ?`).run(p.name, p.description, p.price_cents, p.stock, p.category, image, p.active, Date.now(), id);
+  db.prepare(`UPDATE products SET name = ?, description = ?, price_cents = ?, stock = ?, category = ?, sizes = ?, image = ?, active = ?, updated_at = ?
+              WHERE id = ?`).run(p.name, p.description, p.price_cents, p.stock, p.category, p.sizes, image, p.active, Date.now(), id);
   res.json(db.prepare('SELECT * FROM products WHERE id = ?').get(id));
 });
 

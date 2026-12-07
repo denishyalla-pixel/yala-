@@ -28,52 +28,69 @@
   for (const key of ['name', 'phone', 'email', 'address', 'city']) if (savedDetails[key]) el(key).value = savedDetails[key];
 
   // ---------- Draw the cart ----------
+  // Loads fresh details for every item in the cart and fixes the cart if something changed.
   async function loadProducts() {
-    const ids = Object.keys(cart.get());
+    const c = cart.get();
+    const ids = [...new Set(Object.keys(c).map((k) => cart.parse(k).id))];
     const results = await Promise.all(ids.map((id) => api('/api/products/' + id).catch(() => null)));
     products = {};
-    const c = cart.get();
-    let removed = false;
-    ids.forEach((id, i) => {
-      const p = results[i];
-      if (!p || p.stock === 0) { delete c[id]; removed = true; return; }
-      products[id] = p;
-      if (c[id] > p.stock) { c[id] = p.stock; removed = true; }
-    });
-    if (removed) {
+    ids.forEach((id, i) => { if (results[i]) products[id] = results[i]; });
+
+    let changed = false;
+    const used = {}; // stock already taken by earlier cart lines of the same item
+    for (const key of Object.keys(c)) {
+      const { id, size } = cart.parse(key);
+      const p = products[id];
+      const sizes = p ? Shop.sizesOf(p) : [];
+      const sizeOk = sizes.length ? sizes.includes(size) : !size;
+      const left = p ? p.stock - (used[id] || 0) : 0;
+      if (!p || !sizeOk || left <= 0) { delete c[key]; changed = true; continue; }
+      if (c[key] > left) { c[key] = left; changed = true; }
+      used[id] = (used[id] || 0) + c[key];
+    }
+    if (changed) {
       cart.save(c);
       el('notice').innerHTML = '<div class="banner warn">Some items sold out or changed, so your cart was updated.</div>';
     }
   }
 
+  // How many more of this cart line can be added without going over the stock.
+  function roomFor(key) {
+    const { id } = cart.parse(key);
+    return products[id].stock - cart.qtyOf(id);
+  }
+
   function render() {
     const c = cart.get();
-    const ids = Object.keys(c).filter((id) => products[id]);
-    el('empty').classList.toggle('hidden', ids.length > 0);
-    el('checkout').classList.toggle('hidden', ids.length === 0);
-    if (ids.length === 0) return;
+    const keys = Object.keys(c).filter((k) => products[cart.parse(k).id]);
+    el('empty').classList.toggle('hidden', keys.length > 0);
+    el('checkout').classList.toggle('hidden', keys.length === 0);
+    if (keys.length === 0) return;
 
-    el('lines').innerHTML = ids.map((id) => {
+    el('lines').innerHTML = keys.map((key) => {
+      const { id, size } = cart.parse(key);
       const p = products[id];
+      const k = esc(key);
       return `<div class="cart-line">
         ${productImage(p, 'placeholder')}
         <div>
           <a href="/product?id=${p.id}"><b>${esc(p.name)}</b></a>
+          ${size ? `<div class="small"><b>Size: ${esc(size)}</b></div>` : ''}
           <div class="small muted">${money(p.price_cents)} each</div>
           <div class="controls">
             <div class="qty">
-              <button type="button" data-dec="${id}" aria-label="Fewer">−</button>
-              <input type="number" value="${c[id]}" min="1" max="${p.stock}" data-qty="${id}" aria-label="Quantity of ${esc(p.name)}">
-              <button type="button" data-inc="${id}" aria-label="More" ${c[id] >= p.stock ? 'disabled' : ''}>+</button>
+              <button type="button" data-dec="${k}" aria-label="Fewer">−</button>
+              <input type="number" value="${c[key]}" min="1" max="${c[key] + roomFor(key)}" data-qty="${k}" aria-label="Quantity of ${esc(p.name)}">
+              <button type="button" data-inc="${k}" aria-label="More" ${roomFor(key) <= 0 ? 'disabled' : ''}>+</button>
             </div>
-            <button type="button" class="btn secondary small" data-remove="${id}">Remove</button>
+            <button type="button" class="btn secondary small" data-remove="${k}">Remove</button>
           </div>
         </div>
-        <b>${money(p.price_cents * c[id])}</b>
+        <b>${money(p.price_cents * c[key])}</b>
       </div>`;
     }).join('');
 
-    const subtotal = ids.reduce((sum, id) => sum + products[id].price_cents * c[id], 0);
+    const subtotal = keys.reduce((sum, key) => sum + products[cart.parse(key).id].price_cents * c[key], 0);
     const free = info.freeDeliveryOver > 0 && subtotal >= info.freeDeliveryOver;
     const delivery = free ? 0 : info.deliveryFee;
     el('t-sub').textContent = money(subtotal);
@@ -98,16 +115,17 @@
     const c = cart.get();
     const t = e.target.closest('button');
     if (!t) return;
-    if (t.dataset.inc) cart.set(t.dataset.inc, Math.min(products[t.dataset.inc].stock, c[t.dataset.inc] + 1));
+    if (t.dataset.inc && roomFor(t.dataset.inc) > 0) cart.set(t.dataset.inc, c[t.dataset.inc] + 1);
     if (t.dataset.dec) cart.set(t.dataset.dec, c[t.dataset.dec] - 1);
     if (t.dataset.remove) cart.set(t.dataset.remove, 0);
     render();
   });
   el('lines').addEventListener('change', (e) => {
-    const id = e.target.dataset.qty;
-    if (!id) return;
+    const key = e.target.dataset.qty;
+    if (!key) return;
     const n = Math.floor(Number(e.target.value)) || 0;
-    cart.set(id, Math.max(0, Math.min(products[id].stock, n)));
+    const max = cart.get()[key] + roomFor(key);
+    cart.set(key, Math.max(0, Math.min(max, n)));
     render();
   });
 
@@ -138,7 +156,7 @@
         body: {
           ...details,
           paymentMethod: document.querySelector('input[name=pay]:checked').value,
-          items: Object.entries(cart.get()).map(([productId, qty]) => ({ productId: Number(productId), qty })),
+          items: Object.entries(cart.get()).map(([key, qty]) => ({ productId: cart.parse(key).id, size: cart.parse(key).size, qty })),
         },
       });
       const { notes, ...toRemember } = details;

@@ -71,7 +71,7 @@
         <section class="panel">
           <h2>Items</h2>
           <table class="list">
-            ${o.items.map((i) => `<tr><td>${i.qty} × ${esc(i.name)}</td><td class="num">${money(i.price * i.qty, cur)}</td></tr>`).join('')}
+            ${o.items.map((i) => `<tr><td>${i.qty} × ${esc(i.name)}${i.size ? ` <b>(size ${esc(i.size)})</b>` : ""}</td><td class="num">${money(i.price * i.qty, cur)}</td></tr>`).join('')}
           </table>
           <table class="totals">
             <tr><td>Items</td><td>${money(o.subtotal, cur)}</td></tr>

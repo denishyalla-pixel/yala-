@@ -34,12 +34,15 @@
               ${p.stock === 0 ? '<span class="tag soldout">Sold out</span>'
                 : p.stock <= 3 ? `<span class="tag low">Only ${p.stock} left</span>` : ''}
               ${p.category ? `<span class="tag">${esc(p.category)}</span>` : ''}
+              ${p.sizes ? `<div class="size-note">Sizes: ${esc(Shop.sizesOf(p).join(', '))}</div>` : ''}
             </div>
           </a>
           <div class="actions">
-            <button class="btn block" data-add="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>
-              ${p.stock === 0 ? 'Sold out' : 'Add to cart'}
-            </button>
+            ${p.stock > 0 && p.sizes
+              ? `<a class="btn block" href="/product?id=${p.id}">Choose size</a>`
+              : `<button class="btn block" data-add="${p.id}" ${p.stock === 0 ? 'disabled' : ''}>
+                   ${p.stock === 0 ? 'Sold out' : 'Add to cart'}
+                 </button>`}
           </div>
         </article>`).join('');
     } catch (err) {

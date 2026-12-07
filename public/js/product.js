@@ -1,7 +1,7 @@
-// One item's page: big picture, description, choose how many, add to cart.
+// One item's page: big picture, description, choose size and how many, add to cart.
 'use strict';
 (async () => {
-  const { api, esc, money, cart, toast, productImage, param } = Shop;
+  const { api, esc, money, cart, toast, productImage, param, sizesOf } = Shop;
   const info = await Shop.init('shop');
   const box = document.getElementById('product');
 
@@ -14,7 +14,8 @@
   }
   document.title = `${p.name} · ${info.name}`;
 
-  const inCart = cart.get()[p.id] || 0;
+  const sizes = sizesOf(p);
+  const inCart = cart.qtyOf(p.id);
   const maxQty = Math.max(0, Math.min(99, p.stock - inCart));
 
   box.innerHTML = `
@@ -29,6 +30,11 @@
         ${p.description ? `<p class="pre">${esc(p.description)}</p>` : ''}
 
         ${p.stock > 0 ? `
+          ${sizes.length ? `
+            <fieldset class="sizes" id="sizes">
+              <legend>Choose your size</legend>
+              ${sizes.map((s) => `<label><input type="radio" name="size" value="${esc(s)}"><span>${esc(s)}</span></label>`).join('')}
+            </fieldset>` : ''}
           <div class="buy-row">
             <div class="qty">
               <button type="button" id="minus" aria-label="Fewer">−</button>
@@ -55,11 +61,28 @@
   document.getElementById('plus').addEventListener('click', () => { qty.value = Number(qty.value) + 1; clamp(); });
   qty.addEventListener('change', clamp);
 
+  // Returns the chosen size, '' if the item has no sizes, or null if a size is still needed.
+  function chosenSize() {
+    if (!sizes.length) return '';
+    const picked = document.querySelector('input[name=size]:checked');
+    if (!picked) {
+      toast('Please choose a size first', true);
+      document.getElementById('sizes').scrollIntoView({ behavior: 'smooth', block: 'center' });
+      return null;
+    }
+    return picked.value;
+  }
+
   document.getElementById('add').addEventListener('click', () => {
-    clamp(); cart.add(p.id, Number(qty.value)); toast('Added to cart ✓');
+    const size = chosenSize();
+    if (size === null) return;
+    clamp(); cart.add(p.id, Number(qty.value), size);
+    toast(size ? `Added size ${size} to cart ✓` : 'Added to cart ✓');
     setTimeout(() => location.reload(), 700);
   });
   document.getElementById('buy').addEventListener('click', () => {
-    clamp(); cart.add(p.id, Number(qty.value)); location.href = '/cart';
+    const size = chosenSize();
+    if (size === null) return;
+    clamp(); cart.add(p.id, Number(qty.value), size); location.href = '/cart';
   });
 })();

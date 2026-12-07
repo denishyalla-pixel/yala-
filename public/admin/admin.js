@@ -204,7 +204,7 @@
         <section class="panel">
           <h2>Items</h2>
           <table class="list">
-            ${o.items.map((i) => `<tr><td>${i.qty} × ${esc(i.name)}</td><td class="num">${money(i.price_cents * i.qty, cur)}</td></tr>`).join('')}
+            ${o.items.map((i) => `<tr><td>${i.qty} × ${esc(i.name)}${i.size ? ` <b>(size ${esc(i.size)})</b>` : ""}</td><td class="num">${money(i.price_cents * i.qty, cur)}</td></tr>`).join('')}
           </table>
           <table class="totals">
             <tr><td>Items</td><td>${money(o.subtotal_cents, cur)}</td></tr>
@@ -250,29 +250,100 @@
   // ======================================================================
   // ITEMS (PRODUCTS)
   // ======================================================================
+  // Turns the text of a CSV spreadsheet file into rows like { name: 'Denim Jacket', price: '45', ... }.
+  // Handles quotes, commas inside quotes, and files saved with ";" (Excel in some countries).
+  function parseCSV(text) {
+    text = text.replace(/^﻿/, '');
+    const firstLine = text.split(/\r?\n/)[0] || '';
+    const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+    const table = [];
+    let row = [], field = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text[i];
+      if (quoted) {
+        if (ch === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (ch === '"') quoted = false;
+        else field += ch;
+      } else if (ch === '"') quoted = true;
+      else if (ch === sep) { row.push(field); field = ''; }
+      else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && text[i + 1] === '\n') i++;
+        row.push(field); table.push(row); row = []; field = '';
+      } else field += ch;
+    }
+    if (field || row.length) { row.push(field); table.push(row); }
+    const rows = table.filter((r) => r.some((c) => c.trim() !== ''));
+    if (rows.length < 2) return [];
+    const headers = rows[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, '_'));
+    return rows.slice(1).map((r) => Object.fromEntries(headers.map((h, i) => [h, (r[i] || '').trim()])));
+  }
+
   async function productsList() {
     const list = await api('/api/admin/products');
     view.innerHTML = `
       <div class="actions-bar"><h1 class="grow">Items</h1><a class="btn" href="#products/new">+ Post a new item</a></div>
+
+      <details class="panel" id="import-box" ${list.length === 0 ? 'open' : ''}>
+        <summary><b>⬆ Add many items at once from a spreadsheet</b></summary>
+        <ol>
+          <li><a href="/admin/clothing-items.csv" download>Download the clothing list</a> (shoes, jackets, shirts, jeans, dresses…)
+            or the <a href="/admin/items-template.csv" download>empty template</a>.</li>
+          <li>Open it in Excel, Google Sheets or WPS. Change the <b>price</b> and <b>stock</b> to yours, delete rows you don't sell, add your own.</li>
+          <li>Set <b>show</b> to <code>yes</code> for items ready to sell. Items with <code>no</code> are added hidden, so you can add photos first.</li>
+          <li>Save as <b>CSV</b> (File → Save as / Download → .csv), then choose the file here:</li>
+        </ol>
+        <input type="file" id="csv" accept=".csv,text/csv">
+        <div id="import-msg" class="hidden" role="status"></div>
+      </details>
+
       <div class="panel">
         ${list.length ? `<div class="table-wrap"><table class="list">
           <tr><th></th><th>Item</th><th class="num">Price</th><th class="num">In stock</th><th class="num">Sold</th><th></th></tr>
           ${list.map((p) => `<tr class="clickable" data-href="products/${p.id}">
             <td>${p.image ? `<img class="mini-thumb" src="${esc(p.image)}" alt="">` : '<div class="mini-thumb"></div>'}</td>
             <td><b>${esc(p.name)}</b> ${p.active ? '' : '<span class="tag">Hidden</span>'}
-              ${p.category ? `<div class="small muted">${esc(p.category)}</div>` : ''}</td>
+              ${p.category || p.sizes ? `<div class="small muted">${esc(p.category)}${p.category && p.sizes ? ' · ' : ''}${p.sizes ? 'Sizes: ' + esc(p.sizes.split(',').join(', ')) : ''}</div>` : ''}</td>
             <td class="num">${money(p.price_cents)}</td>
             <td class="num">${p.stock === 0 ? '<span class="tag soldout">0</span>' : p.stock <= 3 ? `<span class="tag low">${p.stock}</span>` : p.stock}</td>
             <td class="num">${p.sold}</td>
             <td><a class="btn secondary small" href="#products/${p.id}">Edit</a></td>
           </tr>`).join('')}
-        </table></div>` : '<p class="muted">No items yet. Post your first item!</p>'}
+        </table></div>` : '<p class="muted">No items yet. Post your first item, or add many at once from a spreadsheet above.</p>'}
       </div>`;
+
+    document.getElementById('csv').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      const msg = document.getElementById('import-msg');
+      const show = (cls, text) => { msg.className = 'banner ' + cls; msg.textContent = text; };
+      if (!file) return;
+      try {
+        const rows = parseCSV(await file.text());
+        if (!rows.length) throw new Error('No items found. Make sure the first row has the column names (name, price, stock…).');
+        if (!('name' in rows[0]) || !('price' in rows[0])) throw new Error('The file needs at least a "name" and a "price" column.');
+        const hidden = rows.filter((r) => !['yes', 'y', 'true', '1', 'show'].includes(String(r.show || '').toLowerCase())).length;
+        if (!confirm(`Add ${rows.length} items to your shop?` + (hidden ? `\n\n${hidden} of them will be hidden until you set "show" to yes or tick "Show this item".` : ''))) {
+          e.target.value = '';
+          return;
+        }
+        show('info', 'Adding items…');
+        const result = await api('/api/admin/products/import', { method: 'POST', body: { rows } });
+        toast(`${result.added} items added ✓`);
+        await productsList();
+        const m = document.getElementById('import-msg');
+        m.className = 'banner ok';
+        m.textContent = `✅ ${result.added} items added (${result.shown} visible to buyers, ${result.added - result.shown} hidden). ` +
+          'Click an item to add a photo, check it, and tick "Show this item in the shop".';
+        document.getElementById('import-box').open = true;
+      } catch (err) {
+        show('err', err.message + ' Nothing was added. Fix the file and try again.');
+        e.target.value = '';
+      }
+    });
   }
 
   async function productForm(id) {
     const isNew = id === 'new';
-    const p = isNew ? { name: '', description: '', price_cents: '', stock: 1, category: '', image: '', active: 1 }
+    const p = isNew ? { name: '', description: '', price_cents: '', stock: 1, category: '', sizes: '', image: '', active: 1 }
       : await api('/api/admin/products/' + encodeURIComponent(id));
     const categories = [...new Set((await api('/api/admin/products')).map((x) => x.category).filter(Boolean))];
 
@@ -291,6 +362,8 @@
         <label for="category">Category <span class="hint">(optional, e.g. Shoes, Phones, Kitchen)</span></label>
         <input id="category" name="category" list="cats" maxlength="50" value="${esc(p.category)}">
         <datalist id="cats">${categories.map((c) => `<option value="${esc(c)}">`).join('')}</datalist>
+        <label for="sizes">Sizes <span class="hint">(optional, separated by commas, e.g. <code>S, M, L, XL</code> or <code>39, 40, 41, 42, 43</code>. Buyers must pick one.)</span></label>
+        <input id="sizes" name="sizes" maxlength="400" value="${esc((p.sizes || '').split(',').join(', '))}">
         <label for="description">Description</label>
         <textarea id="description" name="description" rows="5" maxlength="3000" placeholder="Size, colour, condition, what's included…">${esc(p.description)}</textarea>
 
