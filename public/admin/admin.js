@@ -250,12 +250,56 @@
   // ======================================================================
   // ITEMS (PRODUCTS)
   // ======================================================================
-  // Turns the text of a CSV spreadsheet file into rows like { name: 'Denim Jacket', price: '45', ... }.
-  // Handles quotes, commas inside quotes, and files saved with ";" (Excel in some countries).
-  function parseCSV(text) {
+  // ---------- Reading spreadsheet (CSV) files ----------
+  // Spreadsheet apps save "CSV" in different ways, so this accepts all the common ones:
+  // commas, semicolons or tabs between columns; UTF-8 or UTF-16 text; a title row above
+  // the column names; and files where Excel squeezed every row into one cell.
+
+  // Reads a CSV or Excel file into a table (rows of cells).
+  async function readSpreadsheet(file) {
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    const isExcel = (bytes[0] === 0x50 && bytes[1] === 0x4b) || (bytes[0] === 0xd0 && bytes[1] === 0xcf);
+    if (isExcel) {
+      // Excel workbooks are read by the server.
+      const form = new FormData();
+      form.set('file', file);
+      return (await api('/api/admin/products/read-sheet', { method: 'POST', body: form })).table;
+    }
+    let text;
+    if (bytes[0] === 0xff && bytes[1] === 0xfe) text = new TextDecoder('utf-16le').decode(bytes);
+    else if (bytes[0] === 0xfe && bytes[1] === 0xff) text = new TextDecoder('utf-16be').decode(bytes);
+    else if (bytes.slice(0, 200).filter((b) => b === 0).length > 20) text = new TextDecoder('utf-16le').decode(bytes);
+    else {
+      text = new TextDecoder('utf-8').decode(bytes);
+      if (text.includes('�')) text = new TextDecoder('windows-1252').decode(bytes); // older Excel encoding
+    }
     text = text.replace(/^﻿/, '');
-    const firstLine = text.split(/\r?\n/)[0] || '';
-    const sep = (firstLine.match(/;/g) || []).length > (firstLine.match(/,/g) || []).length ? ';' : ',';
+    const firstLine = text.split(/\r?\n/).find((l) => l.trim()) || '';
+    return splitCSV(text, detectSeparator(firstLine));
+  }
+
+  // Repairs text that was garbled by opening a UTF-8 file as another encoding, e.g. "piquÃ©" -> "piqué".
+  function fixGarbled(s) {
+    if (!/[ÃÂâ][\u0080-ÿ]/.test(s)) return s;
+    try {
+      const bytes = Uint8Array.from([...s].map((ch) => {
+        const code = ch.charCodeAt(0);
+        if (code > 255) throw new Error('not garbled');
+        return code;
+      }));
+      const fixed = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      return fixed;
+    } catch { return s; }
+  }
+
+  // Picks the character that separates columns, by counting them in the first line.
+  function detectSeparator(line) {
+    const count = (ch) => line.split(ch).length - 1;
+    return ['\t', ';', ','].reduce((best, ch) => (count(ch) > count(best) ? ch : best), ',');
+  }
+
+  // Splits CSV text into a table (rows of cells). Handles "quoted, text" and "" inside quotes.
+  function splitCSV(text, sep) {
     const table = [];
     let row = [], field = '', quoted = false;
     for (let i = 0; i < text.length; i++) {
@@ -272,10 +316,58 @@
       } else field += ch;
     }
     if (field || row.length) { row.push(field); table.push(row); }
-    const rows = table.filter((r) => r.some((c) => c.trim() !== ''));
-    if (rows.length < 2) return [];
-    const headers = rows[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, '_'));
-    return rows.slice(1).map((r) => Object.fromEntries(headers.map((h, i) => [h, (r[i] || '').trim()])));
+    return table.filter((r) => r.some((c) => c.trim() !== ''));
+  }
+
+  // Understands different names for the same column, e.g. "Item Name" or "Qty".
+  function columnName(header) {
+    const h = header.replace(/﻿/g, '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+    if (['name', 'item', 'items', 'item_name', 'product', 'product_name', 'title'].includes(h)) return 'name';
+    if (h.includes('price') || h === 'cost' || h === 'amount') return 'price';
+    if (['stock', 'quantity', 'qty', 'in_stock', 'how_many', 'count'].includes(h)) return 'stock';
+    if (['category', 'type', 'group'].includes(h)) return 'category';
+    if (['sizes', 'size'].includes(h)) return 'sizes';
+    if (['description', 'details', 'desc', 'about'].includes(h)) return 'description';
+    if (['image_url', 'image', 'photo', 'picture', 'image_link', 'photo_url'].includes(h)) return 'image_url';
+    if (['show', 'visible', 'active', 'publish', 'published', 'show_in_shop'].includes(h)) return 'show';
+    return h;
+  }
+
+  // "KSh 2,500" -> "2500", "45,50" -> "45.50", "$1,234.5" -> "1234.5"
+  function cleanNumber(value) {
+    let v = String(value || '').replace(/[^\d.,-]/g, '');
+    if (v.includes('.') && v.includes(',')) v = v.replace(/,/g, '');
+    else if (/^\d{1,3}(,\d{3})+$/.test(v)) v = v.replace(/,/g, '');
+    else v = v.replace(',', '.');
+    return v;
+  }
+
+  // Turns a table of cells into items like { name: 'Denim Jacket', price: '45', ... }.
+  function tableToItems(table) {
+    let rows = table.map((r) => r.map((c) => fixGarbled(String(c ?? '')))).filter((r) => r.some((c) => c.trim() !== ''));
+
+    // Every row squeezed into one cell (opened in Excel with the wrong separator, then saved): split again.
+    if (rows.length && rows.every((r) => r.filter((c) => c.trim()).length <= 1) && rows.some((r) => /[,;\t]/.test(r.join('')))) {
+      const inner = rows.map((r) => r.find((c) => c.trim()) || '').join('\n');
+      rows = splitCSV(inner, detectSeparator(inner.split('\n')[0]));
+    }
+
+    // The column names may not be on the first row (e.g. a title row above them).
+    const headerAt = rows.findIndex((r) => {
+      const names = r.map(columnName);
+      return names.includes('name') && names.includes('price');
+    });
+    if (headerAt === -1) {
+      const first = (rows[0] || []).filter((c) => c.trim()).join(' | ').slice(0, 150);
+      throw new Error(`Couldn't find the "name" and "price" columns. ` +
+        (first ? `The first row of your file says: "${first}". ` : 'The file looks empty. ') +
+        'The first row should be: name, price, stock, category, sizes, description, image_url, show.');
+    }
+    const headers = rows[headerAt].map(columnName);
+    return rows.slice(headerAt + 1)
+      .map((r) => Object.fromEntries(headers.map((h, i) => [h, (r[i] || '').trim()])))
+      .filter((r) => r.name || r.price) // skip empty lines
+      .map((r) => ({ ...r, price: cleanNumber(r.price), stock: cleanNumber(r.stock).replace(/\..*/, '') }));
   }
 
   async function productsList() {
@@ -290,9 +382,9 @@
             or the <a href="/admin/items-template.csv" download>empty template</a>.</li>
           <li>Open it in Excel, Google Sheets or WPS. Change the <b>price</b> and <b>stock</b> to yours, delete rows you don't sell, add your own.</li>
           <li>Set <b>show</b> to <code>yes</code> for items ready to sell. Items with <code>no</code> are added hidden, so you can add photos first.</li>
-          <li>Save as <b>CSV</b> (File → Save as / Download → .csv), then choose the file here:</li>
+          <li>Save it (Excel <b>.xlsx</b> or <b>.csv</b> both work), then choose the file here:</li>
         </ol>
-        <input type="file" id="csv" accept=".csv,text/csv">
+        <input type="file" id="csv" accept=".csv,.xlsx,.xls,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet">
         <div id="import-msg" class="hidden" role="status"></div>
       </details>
 
@@ -317,11 +409,15 @@
       const show = (cls, text) => { msg.className = 'banner ' + cls; msg.textContent = text; };
       if (!file) return;
       try {
-        const rows = parseCSV(await file.text());
-        if (!rows.length) throw new Error('No items found. Make sure the first row has the column names (name, price, stock…).');
-        if (!('name' in rows[0]) || !('price' in rows[0])) throw new Error('The file needs at least a "name" and a "price" column.');
-        const hidden = rows.filter((r) => !['yes', 'y', 'true', '1', 'show'].includes(String(r.show || '').toLowerCase())).length;
-        if (!confirm(`Add ${rows.length} items to your shop?` + (hidden ? `\n\n${hidden} of them will be hidden until you set "show" to yes or tick "Show this item".` : ''))) {
+        const rows = tableToItems(await readSpreadsheet(file));
+        if (!rows.length) throw new Error('The column names were found, but there are no items under them.');
+        const shown = (r) => ['yes', 'y', 'true', '1', 'show'].includes(String(r.show || '').toLowerCase());
+        const hidden = rows.filter((r) => !shown(r)).length;
+        const soldOut = rows.filter((r) => shown(r) && !(Number(r.stock) > 0)).length;
+        if (!confirm(`Add ${rows.length} items to your shop?` +
+          (hidden ? `\n\n${hidden} of them will be hidden until you set "show" to yes or tick "Show this item".` : '') +
+          (soldOut ? `\n\n⚠️ ${soldOut} items are set to show but have 0 in stock, so buyers will see them as "Sold out". ` +
+            'Press Cancel to fix the stock in your file first, or OK to add them anyway and set the stock later.' : ''))) {
           e.target.value = '';
           return;
         }

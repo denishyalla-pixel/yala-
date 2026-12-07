@@ -13,6 +13,7 @@ const auth = require('./lib/auth');
 const orders = require('./lib/orders');
 const payments = require('./lib/payments');
 const notify = require('./lib/notify');
+const { readXlsx } = require('./lib/xlsx');
 const { UserError, toMinor, minorFactor, isValidCurrency, clean, orderNumber, rateLimit } = require('./lib/util');
 
 const PORT = Number(process.env.PORT) || 3000;
@@ -342,7 +343,18 @@ function insertProduct(p) {
     .run(p.name, p.description, p.price_cents, p.stock, p.category, p.sizes, p.image, p.active, now, now);
 }
 
-// Add many items at once from a spreadsheet (the browser turns the CSV file into rows).
+// Reads an Excel (.xlsx) file and sends back its cells, so the browser can import it like a CSV.
+admin.post('/products/read-sheet', upload.single('file'), (req, res) => {
+  const buf = req.file?.buffer;
+  if (!buf || buf.length < 4) throw new UserError('Please choose a file.');
+  if (buf[0] === 0xd0 && buf[1] === 0xcf) {
+    throw new UserError('This is an old Excel file (.xls). Please save it as "Excel Workbook (.xlsx)" or as CSV and try again.');
+  }
+  if (buf[0] !== 0x50 || buf[1] !== 0x4b) throw new UserError('This is not an Excel workbook.');
+  res.json({ table: readXlsx(buf) });
+});
+
+// Add many items at once from a spreadsheet (the browser turns the file into rows).
 admin.post('/products/import', (req, res) => {
   const rows = req.body?.rows;
   if (!Array.isArray(rows) || rows.length === 0) throw new UserError('The file has no items in it.');

@@ -1,4 +1,4 @@
-name,price,stock,category,sizes,description,image_url,show
+﻿name,price,stock,category,sizes,description,image_url,show
 Classic White Sneakers,45,0,Shoes,"38, 39, 40, 41, 42, 43, 44, 45","Clean white low-top sneakers that go with everything. Cushioned insole, rubber sole.",,no
 Running Shoes,55,0,Shoes,"38, 39, 40, 41, 42, 43, 44, 45","Lightweight breathable running shoes with a soft, bouncy sole. Great for the gym and everyday wear.",,no
 Leather Loafers,60,0,Shoes,"39, 40, 41, 42, 43, 44, 45","Smart slip-on leather loafers. Perfect for the office, church and events.",,no
